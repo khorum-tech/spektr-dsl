@@ -9,6 +9,7 @@
          <trust group="^com[.]google[.]code[.]gson($|([.].*))" regex="true"/>
          <trust group="^com[.]google[.]errorprone($|([.].*))" regex="true"/>
          <trust group="^com[.]squareup($|([.].*))" regex="true"/>
+         <trust group="^com[.]vanniktech($|([.].*))" regex="true"/>
          <trust group="^commons-codec($|([.].*))" regex="true"/>
          <trust group="^commons-io($|([.].*))" regex="true"/>
          <trust group="^commons-logging($|([.].*))" regex="true"/>
