@@ -12,7 +12,9 @@ plugins {
 }
 
 group = "org.khorum.oss.spektr"
-version = file("VERSION").readText().trim()
+// -Psnapshot=true publishes VERSION-SNAPSHOT to the Central Portal snapshot repository.
+val isSnapshot = providers.gradleProperty("snapshot").orNull == "true"
+version = file("VERSION").readText().trim() + if (isSnapshot) "-SNAPSHOT" else ""
 
 repositories {
 	mavenCentral()

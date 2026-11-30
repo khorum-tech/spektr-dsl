@@ -5,6 +5,10 @@ run-name: Publish (${{ inputs.mode }}) by ${{ github.actor }}
 #   dry-run  Builds the jars, sources, javadoc and POM into a throwaway local Maven repo and
 #            attaches them to the run. Signs them when GPG_SIGNING_KEY is set. Needs no
 #            Sonatype account, so it works today.
+#   snapshot Publishes VERSION-SNAPSHOT (e.g. 1.0.0-SNAPSHOT) to the Central Portal snapshot
+#            repository. Uses up no release version and leaves nothing to drop afterwards.
+#            Needs MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD, and SNAPSHOTs enabled for
+#            the org.khorum.oss namespace on central.sonatype.com. Signing is optional.
 #   upload   Uploads a deployment to the Central Portal WITHOUT releasing it. Look at it under
 #            Deployments on central.sonatype.com, then Drop it (or Publish it by hand). Needs
 #            MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD and GPG_SIGNING_KEY.
@@ -15,10 +19,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'dry-run: build and sign locally. upload: send to the Central Portal without releasing.'
+        description: 'dry-run: build and sign locally. snapshot: publish VERSION-SNAPSHOT. upload: send to the Central Portal without releasing.'
         type: choice
         options:
           - dry-run
+          - snapshot
           - upload
         default: dry-run
   workflow_call:
@@ -28,7 +33,7 @@ on:
         required: true
     outputs:
       maven-central:
-        description: 'published, uploaded, skipped or dry-run'
+        description: 'published, uploaded, snapshot, skipped or dry-run'
         value: ${{ jobs.publish.outputs.maven-central }}
 
 jobs:
@@ -66,6 +71,14 @@ jobs:
               fi
               echo "run=dry-run" >> "$GITHUB_OUTPUT"
               ;;
+            snapshot)
+              if [ "$HAS_CENTRAL" != true ]; then
+                echo "::error::MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD are not set. Add a Central Portal user token as repo or org secrets first."
+                exit 1
+              fi
+              echo "- Publishes **$VERSION-SNAPSHOT** to https://central.sonatype.com/repository/maven-snapshots/" >> "$GITHUB_STEP_SUMMARY"
+              echo "run=snapshot" >> "$GITHUB_OUTPUT"
+              ;;
             upload|release)
               if [ "$HAS_CENTRAL" != true ]; then
                 if [ "$MODE" = release ]; then
@@ -84,7 +97,7 @@ jobs:
               echo "run=$MODE" >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo "::error::Unknown mode '$MODE' (expected dry-run, upload or release)."
+              echo "::error::Unknown mode '$MODE' (expected dry-run, snapshot, upload or release)."
               exit 1
               ;;
           esac
@@ -119,6 +132,17 @@ jobs:
           path: ${{ runner.temp }}/m2/org
           retention-days: 7
 
+      - name: Publish a snapshot to the Central Portal
+        if: steps.check.outputs.run == 'snapshot'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: |
+          ./gradlew publishToMavenCentral -Psnapshot=true --no-daemon --no-configuration-cache
+          echo "- Published. Snapshots stay in the snapshot repository for 90 days." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload to the Central Portal (no release)
         if: steps.check.outputs.run == 'upload'
         env:
@@ -149,6 +173,7 @@ jobs:
           case "$RUN" in
             release) echo "maven-central=published" >> "$GITHUB_OUTPUT" ;;
             upload)  echo "maven-central=uploaded" >> "$GITHUB_OUTPUT" ;;
+            snapshot) echo "maven-central=snapshot" >> "$GITHUB_OUTPUT" ;;
             skip)    echo "maven-central=skipped" >> "$GITHUB_OUTPUT" ;;
             *)       echo "maven-central=dry-run" >> "$GITHUB_OUTPUT" ;;
           esac
