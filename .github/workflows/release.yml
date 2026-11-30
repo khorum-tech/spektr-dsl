@@ -1,0 +1,88 @@
+name: Release
+run-name: Release ${{ github.ref_name }} by ${{ github.actor }}
+
+# Cut a release by pushing a tag that matches VERSION on main, e.g. for VERSION 1.0.0:
+#   git tag v1.0.0 origin/main && git push origin v1.0.0
+# (or create the tag from the GitHub Releases page, targeting main).
+# The tag must match VERSION at the tagged commit and sit on main. Build, tests and detekt run
+# first; then the jars go to Maven Central, a GitHub release is created, and VERSION on main is
+# bumped to the next patch (1.0.0 -> 1.0.1). Without the Maven Central secrets the Central
+# step is skipped with a warning and the rest still runs.
+# The shared steps live in khorum-tech/public-cicd.
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify-tag:
+    uses: khorum-tech/public-cicd/.github/workflows/release-verify-tag.yml@main
+
+  build-check:
+    needs: verify-tag
+    uses: khorum-tech/public-cicd/.github/workflows/gradle-build.yml@main
+    with:
+      java-version: '21'
+
+  detekt-check:
+    needs: build-check
+    uses: khorum-tech/public-cicd/.github/workflows/gradle-detekt.yml@main
+    with:
+      java-version: '21'
+
+  unit-tests:
+    needs: build-check
+    uses: khorum-tech/public-cicd/.github/workflows/gradle-unit-tests.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      java-version: '21'
+      coverage-enabled: true
+      min-coverage-overall: 90
+      add-pr-coverage-comment: false
+
+  publish:
+    needs: [ verify-tag, detekt-check, unit-tests ]
+    permissions:
+      contents: read
+    uses: khorum-tech/public-cicd/.github/workflows/gradle-maven-central-publish.yml@main
+    with:
+      mode: release
+    secrets: inherit
+
+  github-release:
+    needs: [ verify-tag, publish ]
+    permissions:
+      contents: write
+    uses: khorum-tech/public-cicd/.github/workflows/github-release.yml@main
+    with:
+      extra-notes: ${{ needs.publish.outputs.maven-central == 'skipped' && 'Not published to Maven Central (secrets not set up yet).' || '' }}
+
+  bump-version:
+    needs: [ verify-tag, publish ]
+    permissions:
+      contents: write
+    uses: khorum-tech/public-cicd/.github/workflows/version-bump.yml@main
+    with:
+      ref: main
+      bump-type: patch
+      only-if-version: ${{ needs.verify-tag.outputs.version }}
+
+  notify-discord:
+    name: Notify Discord
+    needs: [ verify-tag, publish, github-release, bump-version ]
+    if: always()
+    uses: khorum-tech/public-cicd/.github/workflows/notify-discord.yml@main
+    with:
+      runs-on: ubuntu-latest
+      workflow_name: ${{ github.workflow }}
+      build_result: ${{ needs.publish.result == 'success' && 'success' || 'failure' }}
+      version: ${{ needs.verify-tag.outputs.version || '' }}
+      custom_description: ${{ needs.publish.outputs.maven-central == 'published' && 'Released to Maven Central' || 'Released on GitHub (Maven Central skipped)' }}
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.PUBLIC_RELEASE_DISCORD_WEBHOOK }}

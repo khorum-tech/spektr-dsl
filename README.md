@@ -268,29 +268,37 @@ Faults can also be added inside a `body` block alongside other elements.
 
 ## Publishing
 
-Publishing uses the standard Gradle `maven-publish` plugin and runs locally — CI bumps
-the version and cuts a release tag, but never publishes artifacts. The target repository
-and its credentials are never committed; supply them as Gradle properties (for example in
-`~/.gradle/gradle.properties`), `-P` flags, or environment variables:
+Releases go to Maven Central through the Central Portal, using the
+[vanniktech maven-publish](https://vanniktech.github.io/gradle-maven-publish-plugin/central) plugin.
 
-| Gradle property         | Environment variable   | Purpose                                     |
-|-------------------------|------------------------|---------------------------------------------|
-| `publish.repo.url`      | `MAVEN_REPO_URL`       | Target Maven repository URL                 |
-| `publish.repo.username` | `MAVEN_REPO_USERNAME`  | Repository username                         |
-| `publish.repo.password` | `MAVEN_REPO_PASSWORD`  | Repository password or token                |
-| `signing.key`           | `GPG_SIGNING_KEY`      | ASCII-armored PGP private key (optional)    |
-| `signing.password`      | `GPG_SIGNING_PASSWORD` | Passphrase for that key (optional)          |
+**Cut a release:** `VERSION` on `main` holds the next version. Push a matching tag:
 
 ```bash
-# publish to the configured repository
-./gradlew publishAllPublicationsToPrivateRepository
-
-# or publish locally for testing
-./gradlew publishToMavenLocal
+git fetch origin && git tag v$(cat VERSION) origin/main && git push origin v$(cat VERSION)
 ```
 
-Without `publish.repo.url` / `MAVEN_REPO_URL` no remote repository is registered, so only
-`publishToMavenLocal` is available. Artifacts are signed only when a signing key is present.
+`release.yml` checks the tag matches `VERSION` and is on `main`, runs the build, tests and detekt,
+publishes to Maven Central, creates the GitHub release, and bumps `VERSION` on `main` to the next
+patch. Until the Maven Central secrets exist, the Central step is skipped with a warning.
+
+The workflows call the shared reusable workflows in
+[khorum-tech/public-cicd](https://github.com/khorum-tech/public-cicd).
+
+**Test the setup by hand:** Actions → **Publish** → Run workflow.
+
+- `dry-run` builds the jar, sources, javadoc and POM into a throwaway local repo and attaches them
+  to the run (signed when `GPG_SIGNING_KEY` is set). Needs no Sonatype account.
+- `snapshot` publishes `VERSION-SNAPSHOT` (for example `1.0.0-SNAPSHOT`) to the Central Portal
+  snapshot repository, `https://central.sonatype.com/repository/maven-snapshots/`. It uses up no
+  release version. Turn on "Enable SNAPSHOTs" for the `org.khorum.oss` namespace in the Portal first.
+- `upload` sends a deployment to the Central Portal without releasing it. Check it under
+  Deployments on central.sonatype.com, then drop it or publish it.
+
+Secrets (repo or `khorum-tech` org level): `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`
+(a Central Portal user token), `GPG_SIGNING_KEY` and `GPG_SIGNING_PASSWORD`.
+
+Locally, `./gradlew publishToMavenLocal` works with no credentials. To sign, set the
+`signingInMemoryKey` / `signingInMemoryKeyPassword` Gradle properties.
 
 ## License
 

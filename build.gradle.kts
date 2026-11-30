@@ -1,15 +1,20 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
+
 plugins {
 	kotlin("jvm") version "2.3.0"
 	id("dev.detekt") version "2.0.0-alpha.2"
 	id("org.jetbrains.dokka") version "2.1.0"
 	id("org.jetbrains.dokka-javadoc") version "2.1.0"
 	id("org.jetbrains.kotlinx.kover") version "0.9.4"
-	`maven-publish`
-	signing
+	id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
 group = "org.khorum.oss.spektr"
-version = file("VERSION").readText().trim()
+// -Psnapshot=true publishes VERSION-SNAPSHOT to the Central Portal snapshot repository.
+val isSnapshot = providers.gradleProperty("snapshot").orNull == "true"
+version = file("VERSION").readText().trim() + if (isSnapshot) "-SNAPSHOT" else ""
 
 repositories {
 	mavenCentral()
@@ -28,100 +33,56 @@ java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(21)
 	}
-	withSourcesJar()
 }
 
-/**
- * Reads a private value from a Gradle property first, then falls back to an environment variable.
- * Nothing sensitive lives in this file: supply the values via `~/.gradle/gradle.properties`,
- * `-P` flags, or the environment (CI secrets).
- */
-fun secret(propertyName: String, environmentName: String): String? =
-	providers.gradleProperty(propertyName).orNull
-		?: providers.environmentVariable(environmentName).orNull
+mavenPublishing {
+	// Builds the -sources.jar and the Dokka -javadoc.jar that Maven Central requires.
+	configure(
+		KotlinJvm(
+			javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationJavadoc"),
+			sourcesJar = SourcesJar.Sources(),
+		)
+	)
 
-val dokkaJavadocJar by tasks.registering(Jar::class) {
-	group = "documentation"
-	description = "Packages the Dokka Javadoc output as a publishable jar"
-	archiveClassifier.set("javadoc")
-	from(tasks.named("dokkaGeneratePublicationJavadoc"))
-}
+	coordinates("org.khorum.oss.spektr", "spektr-dsl", version.toString())
 
-publishing {
-	publications {
-		create<MavenPublication>("maven") {
-			from(components["java"])
-			artifact(dokkaJavadocJar)
+	// Central Portal upload. Needs the mavenCentralUsername / mavenCentralPassword Gradle
+	// properties (a Portal user token). `publishToMavenCentral` uploads and leaves the
+	// deployment in the Portal for review; `publishAndReleaseToMavenCentral` also releases it.
+	publishToMavenCentral()
 
-			pom {
-				name.set("Spektr DSL")
-				description.set("A DSL library for creating Spektr APIs.")
-				url.set("https://github.com/khorum-oss/spektr-dsl/tree/main/src")
-
-				licenses {
-					license {
-						name.set("MIT License")
-						url.set("https://opensource.org/license/mit")
-					}
-				}
-
-				developers {
-					developer {
-						id.set("khorum-oss")
-						name.set("Khorum OSS Team")
-						email.set("khorum.oss@gmail.com")
-						organization.set("Khorum OSS")
-					}
-				}
-
-				scm {
-					connection.set("https://github.com/khorum-oss/spektr-dsl.git")
-					url.set("https://github.com/khorum-oss/spektr-dsl")
-				}
-			}
-		}
+	// Central requires signatures. Sign only when a key is supplied (CI passes it as
+	// ORG_GRADLE_PROJECT_signingInMemoryKey), so publishToMavenLocal works without one.
+	if (!providers.gradleProperty("signingInMemoryKey").orNull.isNullOrBlank()) {
+		signAllPublications()
 	}
 
-	repositories {
-		// Target repository comes from private configuration:
-		//   publish.repo.url      / MAVEN_REPO_URL
-		//   publish.repo.username / MAVEN_REPO_USERNAME
-		//   publish.repo.password / MAVEN_REPO_PASSWORD
-		// Without a URL only `publishToMavenLocal` is available.
-		val repoUrl = secret("publish.repo.url", "MAVEN_REPO_URL")
+	pom {
+		name.set("Spektr DSL")
+		description.set("A DSL library for creating Spektr APIs.")
+		url.set("https://github.com/khorum-tech/spektr-dsl")
 
-		if (repoUrl != null) {
-			val repoUser = secret("publish.repo.username", "MAVEN_REPO_USERNAME")
-			val repoPassword = secret("publish.repo.password", "MAVEN_REPO_PASSWORD")
-
-			maven {
-				name = "private"
-				url = uri(repoUrl)
-
-				// Credentials stay unset for protocols that reject them, such as `file:`.
-				if (repoUser != null || repoPassword != null) {
-					credentials {
-						username = repoUser
-						password = repoPassword
-					}
-				}
+		licenses {
+			license {
+				name.set("MIT License")
+				url.set("https://opensource.org/license/mit")
 			}
 		}
-	}
-}
 
-signing {
-	// Artifacts are signed only when a key is supplied:
-	//   signing.key      / GPG_SIGNING_KEY       (ASCII-armored private key)
-	//   signing.password / GPG_SIGNING_PASSWORD
-	val signingKey = secret("signing.key", "GPG_SIGNING_KEY")
-	val signingPassword = secret("signing.password", "GPG_SIGNING_PASSWORD")
+		developers {
+			developer {
+				id.set("khorum-tech")
+				name.set("Khorum")
+				organization.set("Khorum")
+				organizationUrl.set("https://github.com/khorum-tech")
+			}
+		}
 
-	setRequired { signingKey != null }
-
-	if (signingKey != null) {
-		useInMemoryPgpKeys(signingKey, signingPassword ?: "")
-		sign(publishing.publications["maven"])
+		scm {
+			url.set("https://github.com/khorum-tech/spektr-dsl")
+			connection.set("scm:git:https://github.com/khorum-tech/spektr-dsl.git")
+			developerConnection.set("scm:git:ssh://git@github.com/khorum-tech/spektr-dsl.git")
+		}
 	}
 }
 
