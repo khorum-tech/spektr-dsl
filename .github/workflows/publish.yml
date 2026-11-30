@@ -5,7 +5,7 @@ run-name: Publish (${{ inputs.mode }}) by ${{ github.actor }}
 #   dry-run  Builds the jars, sources, javadoc and POM into a throwaway local Maven repo and
 #            attaches them to the run. Signs them when GPG_SIGNING_KEY is set. Needs no
 #            Sonatype account, so it works today.
-#   snapshot Publishes VERSION-SNAPSHOT (e.g. 1.0.0-SNAPSHOT) to the Central Portal snapshot
+#   snapshot Publishes VERSION-SNAPSHOT (e.g. 1.1.0-SNAPSHOT) to the Central Portal snapshot
 #            repository. Uses up no release version and leaves nothing to drop afterwards.
 #            Needs MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD, and SNAPSHOTs enabled for
 #            the org.khorum.oss namespace on central.sonatype.com. Signing is optional.

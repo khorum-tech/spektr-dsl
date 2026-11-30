@@ -288,7 +288,7 @@ The workflows call the shared reusable workflows in
 
 - `dry-run` builds the jar, sources, javadoc and POM into a throwaway local repo and attaches them
   to the run (signed when `GPG_SIGNING_KEY` is set). Needs no Sonatype account.
-- `snapshot` publishes `VERSION-SNAPSHOT` (for example `1.0.0-SNAPSHOT`) to the Central Portal
+- `snapshot` publishes `VERSION-SNAPSHOT` (for example `1.1.0-SNAPSHOT`) to the Central Portal
   snapshot repository, `https://central.sonatype.com/repository/maven-snapshots/`. It uses up no
   release version. Turn on "Enable SNAPSHOTs" for the `org.khorum.oss` namespace in the Portal first.
 - `upload` sends a deployment to the Central Portal without releasing it. Check it under
