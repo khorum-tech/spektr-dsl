@@ -2,6 +2,8 @@ package org.khorum.oss.spektr.dsl.soap.dsl.content
 
 import org.khorum.oss.spektr.dsl.soap.dsl.TransformXml
 import org.khorum.oss.spektr.dsl.soap.dsl.SoapDslMarker
+import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
+import org.khorum.oss.spektr.dsl.soap.dsl.requireQName
 
 /**
  * Abstract base class for SOAP elements that can contain child elements.
@@ -25,15 +27,52 @@ abstract class SoapElementHolder(
     /** CDATA content to wrap in `<![CDATA[...]]>`. Mutually exclusive with [rawXml] and text content. */
     var cData: CData? = null
 
-    /** Raw XML string to include without escaping. Mutually exclusive with [cData] and text content. */
+    /**
+     * Raw XML string to include without escaping. Mutually exclusive with [cData] and text content.
+     * Only for trusted markup: see [RawXml].
+     */
     var rawXml: RawXml? = null
 
+    /**
+     * Namespace prefixes declared on an ancestor element or the envelope. Set while serializing,
+     * so a nillable element knows whether it has to declare `xsi` itself.
+     */
+    internal var inScopePrefixes: Set<String> = emptySet()
+
+    /**
+     * Sets the content to a CDATA section. Safe for any text, including `]]>`.
+     *
+     * @param data The text to wrap.
+     */
     fun cData(data: String) {
         cData = CData(data)
     }
 
+    /**
+     * Sets the content to markup written exactly as given, with no escaping.
+     *
+     * Only for trusted, pre-built XML. Never pass request data or other untrusted values here;
+     * use element content, [cData] or attributes for those.
+     *
+     * @param data The markup to write.
+     */
     fun rawXml(data: String) {
         rawXml = RawXml(data)
+    }
+
+    /** Prefixes in scope for this element's children: the inherited ones plus its own `xmlns:` attributes. */
+    internal fun prefixesInScope(): Set<String> =
+        inScopePrefixes + attributes.keys
+            .filter { it.startsWith(XMLNS_PREFIX) }
+            .map { it.removePrefix(XMLNS_PREFIX) }
+
+    /**
+     * Writes this element's attributes, each value escaped.
+     *
+     * @receiver The StringBuilder to append to.
+     */
+    internal fun StringBuilder.appendAttributes() {
+        attributes.forEach { (name, value) -> append(" $name=\"${escapeXmlAttr(value)}\"") }
     }
 
     /**
@@ -43,10 +82,17 @@ abstract class SoapElementHolder(
      * @param depth The current nesting depth.
      */
     internal fun addChildContent(sb: StringBuilder, depth: Int) {
+        val scope = prefixesInScope()
         for (child in children) {
             when (child) {
-                is SoapElementBuilder -> child.addContent(sb, depth)
-                is SoapListBuilder -> child.addAsXml(sb, depth)
+                is SoapElementBuilder -> {
+                    child.inScopePrefixes = scope
+                    child.addContent(sb, depth)
+                }
+                is SoapListBuilder -> {
+                    child.inScopePrefixes = scope
+                    child.addAsXml(sb, depth)
+                }
             }
         }
     }
@@ -80,10 +126,11 @@ abstract class SoapElementHolder(
      * Adds a single attribute to this element.
      *
      * @param name The attribute name (may include namespace prefix).
-     * @param value The attribute value (will be converted to string).
+     * @param value The attribute value (will be converted to string and escaped).
+     * @throws IllegalArgumentException if [name] is not a valid XML name.
      */
     fun attribute(name: String, value: Any) {
-        attributes[name] = value.toString()
+        attributes[requireQName(name, "attribute")] = value.toString()
     }
 
     /**
@@ -101,9 +148,10 @@ abstract class SoapElementHolder(
      * Adds multiple attributes to this element.
      *
      * @param pairs Vararg of name-value pairs.
+     * @throws IllegalArgumentException if a name is not a valid XML name.
      */
     fun attributes(vararg pairs: Pair<String, String>) {
-        attributes.putAll(pairs)
+        pairs.forEach { (name, value) -> attribute(name, value) }
     }
 
     /**
@@ -171,5 +219,9 @@ abstract class SoapElementHolder(
     @SoapDslMarker
     fun list(namespace: String, name: String, block: SoapListBuilder.() -> Unit) {
         children.add(SoapListBuilder("$namespace:$name", prettyPrint = prettyPrint, indent = indent).apply(block))
+    }
+
+    private companion object {
+        const val XMLNS_PREFIX = "xmlns:"
     }
 }

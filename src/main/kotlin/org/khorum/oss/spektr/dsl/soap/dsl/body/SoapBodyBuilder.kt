@@ -44,6 +44,7 @@ class SoapBodyBuilder(private val version: SoapVersion, prettyPrint: Boolean = f
 
     override fun addAsXml(sb: StringBuilder, depth: Int, prefix: String?) {
         addChildContent(sb, depth)
+        fault?.inScopePrefixes = prefixesInScope()
         fault?.addAsXml(sb, depth, prefix)
     }
 }

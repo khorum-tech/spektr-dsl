@@ -204,14 +204,16 @@ body {
     element("ns:User") {
         attribute("id", "123")
         element("name") { content = "John Doe" }
-        element("bio") { cdata = "Likes <coding> & 'testing'" }
-        element("notes") { rawXml = "<custom>pre-built XML</custom>" }
+        element("bio") { cData("Likes <coding> & 'testing'") }
+        // rawXml is written as is, with no escaping: use it only for trusted, pre-built markup
+        element("notes") { rawXml("<custom>pre-built XML</custom>") }
     }
 
     // Optional elements are omitted when empty
     optional("ns:nickname") { }
 
     // Nillable elements render as <middleName xsi:nil="true"/> when empty
+    // (keeping their attributes, and declaring xmlns:xsi when the envelope doesn't)
     nillable("ns:middleName") { }
 
     // List containers for repeating elements
@@ -221,6 +223,10 @@ body {
     }
 }
 ```
+
+Text, attribute values, namespace URIs and CDATA are escaped, so values taken from a request are
+safe to pass in. Element, attribute and prefix names are checked against the XML name rules, and
+an invalid name throws `IllegalArgumentException`. Build names from fixed strings, not request data.
 
 ### SOAP Fault Responses
 

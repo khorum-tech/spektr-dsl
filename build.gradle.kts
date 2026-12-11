@@ -3,12 +3,12 @@ import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.SourcesJar
 
 plugins {
-	kotlin("jvm") version "2.3.0"
-	id("dev.detekt") version "2.0.0-alpha.2"
-	id("org.jetbrains.dokka") version "2.1.0"
-	id("org.jetbrains.dokka-javadoc") version "2.1.0"
-	id("org.jetbrains.kotlinx.kover") version "0.9.4"
-	id("com.vanniktech.maven.publish") version "0.37.0"
+	alias(libs.plugins.kotlin.jvm)
+	alias(libs.plugins.detekt)
+	alias(libs.plugins.dokka)
+	alias(libs.plugins.dokka.javadoc)
+	alias(libs.plugins.kover)
+	alias(libs.plugins.maven.publish)
 }
 
 group = "org.khorum.oss.spektr"
@@ -20,13 +20,11 @@ repositories {
 	mavenCentral()
 }
 
-val loggingVersion = "4.0.0-beta-2"
-
 dependencies {
-	implementation("io.github.microutils:kotlin-logging:$loggingVersion")
+	implementation(libs.kotlin.logging)
 
-	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+	testImplementation(libs.kotlin.test.junit5)
+	testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 java {

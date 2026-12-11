@@ -28,10 +28,17 @@ class SoapEnvelopeBuilder(
     /** The SOAP version to use (default: SOAP 1.2). */
     var version: SoapVersion = SoapVersion.V1_2
 
-    /** The XML prefix for SOAP envelope elements (default: "soapenv"). */
+    /**
+     * The XML prefix for SOAP envelope elements (default: "soapenv").
+     *
+     * @throws IllegalArgumentException if set to something that is not a valid XML prefix.
+     */
     var envelopePrefix: String = "soapenv"
+        set(value) {
+            field = requireNcName(value, "prefix")
+        }
 
-    /** Optional custom schema location to override the default namespace URI. */
+    /** Optional custom schema location to override the default namespace URI. Escaped when written. */
     var schemasLocation: String? = null
 
     private var namespaces: SoapNamespacesBuilder? = null
@@ -113,25 +120,34 @@ class SoapEnvelopeBuilder(
         val namespaceAttributes =
                 namespaces
                         ?.getNamespaces()
-                        ?.map { (attr, uri) -> "$attr=\"$uri\"" }
+                        ?.map { (attr, uri) -> "$attr=\"${escapeXmlAttr(uri)}\"" }
                         ?.joinToString(" ")
         val spacing = " ".takeIf { namespaceAttributes != null } ?: ""
-        val attributes = """xmlns:$envelopePrefix="$soapNs"$spacing${namespaceAttributes ?: ""}"""
+        val envelopeNamespace = "xmlns:$envelopePrefix=\"${escapeXmlAttr(soapNs.orEmpty())}\""
+        val attributes = "$envelopeNamespace$spacing${namespaceAttributes.orEmpty()}"
+        val scope = declaredPrefixes()
 
         addTag("$envelopePrefix:Envelope", attributes) {
             addIndentIfPrettyPrinted()
 
             header?.prefix = envelopePrefix
+            header?.inScopePrefixes = scope
             header?.addAsXml(this, DEFAULT_SERIALIZED_DEPTH + 1)
 
-            serializeBody()
+            serializeBody(scope)
 
             addIndent(DEFAULT_SERIALIZED_DEPTH)
         }
         addIndentIfPrettyPrinted()
     }
 
-    private fun StringBuilder.serializeBody() {
+    /** Prefixes declared on the Envelope element: the envelope prefix and every `xmlns:` namespace. */
+    private fun declaredPrefixes(): Set<String> =
+        setOf(envelopePrefix) + namespaces?.getNamespaces()?.keys.orEmpty()
+            .filter { it.startsWith("xmlns:") }
+            .map { it.removePrefix("xmlns:") }
+
+    private fun StringBuilder.serializeBody(scope: Set<String>) {
         addIndent(DEFAULT_BODY_DEPTH)
         addTag("$envelopePrefix:Body") {
             addIndentIfPrettyPrinted()
@@ -139,8 +155,10 @@ class SoapEnvelopeBuilder(
             val b = body
 
             if (b is SoapBodyBuilder) {
+                b.inScopePrefixes = scope
                 b.addAsXml(this, DEFAULT_BODY_DEPTH + 1, envelopePrefix)
             } else if (b is SoapFaultBuilder) {
+                b.inScopePrefixes = scope
                 b.addAsXml(this, DEFAULT_BODY_DEPTH + 1, envelopePrefix)
             }
 

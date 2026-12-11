@@ -28,10 +28,11 @@ class SoapNamespacesBuilder {
      * Adds a namespace declaration.
      *
      * @param prefix The xmlns attribute (e.g., "xmlns:ns" or "xmlns:xsi").
-     * @param uri The namespace URI.
+     * @param uri The namespace URI (escaped when written).
+     * @throws IllegalArgumentException if [prefix] is not a valid XML attribute name.
      */
     fun ns(prefix: String, uri: String) {
-        namespaces[prefix] = uri
+        namespaces[requireQName(prefix, "namespace attribute")] = uri
     }
 
     /**

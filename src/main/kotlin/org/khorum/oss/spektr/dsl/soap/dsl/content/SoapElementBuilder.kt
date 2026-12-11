@@ -1,8 +1,9 @@
 package org.khorum.oss.spektr.dsl.soap.dsl.content
 
 import org.khorum.oss.spektr.dsl.soap.dsl.TransformXml
+import org.khorum.oss.spektr.dsl.soap.dsl.XSI_NAMESPACE
 import org.khorum.oss.spektr.dsl.soap.dsl.escapeXml
-import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
+import org.khorum.oss.spektr.dsl.soap.dsl.requireQName
 
 /**
  * Builder for individual XML elements within a SOAP message.
@@ -16,7 +17,7 @@ import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
  * element("ns:User") {
  *     attribute("id", "123")
  *     element("name") { content = "John Doe" }
- *     element("bio") { cdata = "Likes <coding> & 'testing'" }
+ *     element("bio") { cData("Likes <coding> & 'testing'") }
  *     optional("nickname") { } // Omitted - no content
  *     nillable("middleName") { } // Renders as <middleName xsi:nil="true"/>
  * }
@@ -24,7 +25,9 @@ import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
  *
  * @property name The element tag name (may include namespace prefix).
  * @property optional If true, element is omitted entirely when it has no content.
- * @property nillable If true, element renders as self-closing with `xsi:nil="true"` when empty.
+ * @property nillable If true, element renders as self-closing with `xsi:nil="true"` when empty,
+ *   keeping its attributes and declaring the `xsi` namespace if no ancestor has.
+ * @throws IllegalArgumentException if [name] is not a valid XML name.
  */
 class SoapElementBuilder(
     private var name: String? = null,
@@ -33,6 +36,10 @@ class SoapElementBuilder(
     override var prettyPrint: Boolean = false,
     override var indent: String = ""
 ) : SoapElementHolder(), SoapChild, TransformXml {
+    init {
+        name?.let { requireQName(it, "element") }
+    }
+
     /** Text content for this element. Mutually exclusive with [cData] and [rawXml]. */
     var content: Any? = null
 
@@ -69,14 +76,18 @@ class SoapElementBuilder(
 
     private fun StringBuilder.addNillableElement(name: String, depth: Int) {
         addIndent(depth)
-        append("<$name xsi:nil=\"true\"/>")
+        append("<$name")
+        appendAttributes()
+        if (XSI_PREFIX !in prefixesInScope()) append(" xmlns:$XSI_PREFIX=\"$XSI_NAMESPACE\"")
+        if (XSI_NIL !in attributes) append(" $XSI_NIL=\"true\"")
+        append("/>")
         addIndentIfPrettyPrinted()
     }
 
     private fun StringBuilder.addStandardElement(name: String, depth: Int) {
         addIndent(depth)
         append("<$name")
-        attributes.forEach { (k, v) -> append(" $k=\"${escapeXmlAttr(v)}\"") }
+        appendAttributes()
 
         if (hasContent()) {
             addContent(name, depth)
@@ -114,5 +125,10 @@ class SoapElementBuilder(
 
     private fun StringBuilder.appendText(text: Any?) {
         append(escapeXml(text.toString()))
+    }
+
+    private companion object {
+        const val XSI_PREFIX = "xsi"
+        const val XSI_NIL = "xsi:nil"
     }
 }
