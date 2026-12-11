@@ -2,6 +2,7 @@ package org.khorum.oss.spektr.dsl.soap.dsl.fault
 
 import org.khorum.oss.spektr.dsl.soap.dsl.TransformXml
 import org.khorum.oss.spektr.dsl.soap.dsl.escapeXml
+import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
 
 /**
  * Data class for SOAP 1.2 fault reasons.
@@ -21,7 +22,7 @@ class SoapFaultReason : TransformXml {
     /** The human-readable fault description. */
     var text: String? = null
 
-    /** The language tag for the text (default: "en" if not specified). */
+    /** The language tag for the text (default: "en" if not specified). Escaped when written. */
     var lang: String? = null
 
     override var prettyPrint: Boolean = false
@@ -33,7 +34,7 @@ class SoapFaultReason : TransformXml {
             addTag("$prefix:Reason") {
                 addIndentIfPrettyPrinted()
                 addIndent(depth + 1)
-                addTag("$prefix:Text", "xml:lang=\"${lang ?: "en"}\"") {
+                addTag("$prefix:Text", "xml:lang=\"${escapeXmlAttr(lang ?: "en")}\"") {
                     append(escapeXml(text ?: ""))
                 }
                 addIndentIfPrettyPrinted()

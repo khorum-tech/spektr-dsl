@@ -1,5 +1,8 @@
 package org.khorum.oss.spektr.dsl.soap.dsl.content
 
+import org.khorum.oss.spektr.dsl.soap.dsl.escapeXmlAttr
+import org.khorum.oss.spektr.dsl.soap.dsl.requireQName
+
 /**
  * Builder for list container elements that hold repeating child elements.
  *
@@ -22,12 +25,16 @@ package org.khorum.oss.spektr.dsl.soap.dsl.content
  * ```
  *
  * @property name The list container element tag name.
+ * @throws IllegalArgumentException if [name] is not a valid XML name.
  */
 class SoapListBuilder(
     private val name: String,
     prettyPrint: Boolean,
     indent: String
 ) : SoapElementHolder(prettyPrint = prettyPrint, indent = indent), SoapChild {
+    init {
+        requireQName(name, "element")
+    }
 
     /**
      * Returns compact XML without indentation.
@@ -51,13 +58,16 @@ class SoapListBuilder(
     internal fun StringBuilder.addAsXml(depth: Int) {
         if (children.isEmpty()) {
             addIndent(depth)
-            append("<$name/>")
+            append("<$name")
+            appendAttributes()
+            append("/>")
             addIndentIfPrettyPrinted()
             return
         }
 
         addIndent(depth)
-        addTag(name) {
+        val attributeText = attributes.entries.joinToString(" ") { (k, v) -> "$k=\"${escapeXmlAttr(v)}\"" }
+        addTag(name, attributeText) {
             addIndentIfPrettyPrinted()
             addChildContent(this, depth + 1)
             addIndent(depth)

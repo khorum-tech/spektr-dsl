@@ -25,6 +25,9 @@ sealed class SoapFaultBuilder(
     /** Optional detail element containing application-specific error information. */
     protected var detail: SoapElementBuilder? = null
 
+    /** Namespace prefixes declared on the envelope, passed on to the detail elements. */
+    internal var inScopePrefixes: Set<String> = emptySet()
+
     /**
      * Configures the fault detail section.
      *
@@ -106,6 +109,7 @@ sealed class SoapFaultBuilder(
             addIndent(depth)
             addTag(detailTag) {
                 addIndentIfPrettyPrinted()
+                d.inScopePrefixes = inScopePrefixes
                 d.addChildContent(this, depth + 1)
                 addIndent(depth)
             }

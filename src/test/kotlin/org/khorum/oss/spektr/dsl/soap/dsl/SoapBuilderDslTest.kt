@@ -20,35 +20,15 @@ class SoapBuilderDslTest {
             ?: throw IllegalArgumentException("Resource not found: $path")
     }
 
-    /** Normalizes XML for comparison by removing declarations, comments, and collapsing whitespace. */
-    private fun SoapXml.normalize(): SoapXml {
-        return content
-            .replace(Regex("<\\?xml[^?]*\\?>"), "") // Remove XML declaration
-            .replace(Regex("<!--[\\s\\S]*?-->"), "") // Remove XML comments
-            .replace(Regex("\\s+"), " ") // Collapse all whitespace to single spaces
-            .replace(Regex("> <"), "><") // Remove space between tags
-            .replace(Regex("^\\s+|\\s+$"), "") // Trim leading/trailing
-            .trim()
-            .let(::SoapXml)
-    }
-
     private fun expectXmlEquals(
         builder: SoapEnvelopeBuilder,
         expectedFileLocation: String
     ) {
         builder.prettyPrint = true
         builder.indent = "  "
-        val generatedXml = SoapXml(builder.toString()).normalize().content
-        val expectedXml = loadResourceXml(expectedFileLocation).normalize().content
-        assertEquals(
-            expectedXml,
-            generatedXml,
-            """
-                    ACTUAL: $generatedXml
-                    EXPECT: $expectedXml
-
-                """.trimIndent()
-        )
+        val generatedXml = canonicalXml(builder.toString())
+        val expectedXml = canonicalXml(loadResourceXml(expectedFileLocation).content)
+        assertEquals(expectedXml, generatedXml)
     }
 
     @Nested
