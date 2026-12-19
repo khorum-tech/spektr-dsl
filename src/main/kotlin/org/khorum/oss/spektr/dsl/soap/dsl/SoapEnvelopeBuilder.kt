@@ -112,7 +112,7 @@ class SoapEnvelopeBuilder(
     private fun StringBuilder.addAsXml() {
         val soapNs = schemasLocation ?: SOAP_NAMESPACES[version]
 
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+        append("""<?xml version="1.0" encoding="UTF-8"?>""")
         addIndentIfPrettyPrinted()
 
         addIndent(DEFAULT_SERIALIZED_DEPTH)
