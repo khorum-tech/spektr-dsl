@@ -17,6 +17,8 @@ val isSnapshot = providers.gradleProperty("snapshot").orNull == "true"
 version = file("VERSION").readText().trim() + if (isSnapshot) "-SNAPSHOT" else ""
 
 repositories {
+	// Google's Maven Central mirror first, as in settings.gradle.kts; Central stays as the fallback.
+	maven("https://maven-central.storage-download.googleapis.com/maven2/")
 	mavenCentral()
 }
 
